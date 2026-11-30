@@ -9,11 +9,6 @@ NAME = "Azam Albagami"
 DATE = "2024/4/21"
 HISTORY_LIMIT = 100
 
-letters = [
-    "X and Y text box", "Submit", "Lines colors", "Clear lines",
-    "-90° & 90° Rotate", "180° Rotate", "270° & -270° Rotate",
-    "Displace on Y", "Mirroring", "Displace on X"
-]
 
 numbers = [
     "Type the cords\nfor the x and y\npoints in the\ntext rectangle.",
@@ -28,17 +23,10 @@ numbers = [
     "Displace your lines\nLeft by one x-1,\nand displace your\nlines Right by one\nx+1."
 ]
 
-explaining = [
-    "Draws a line\nbased on the\ngiven (x,y) cords.",
-    "No Explanation",
-    "No Explanation",
-    "No Explanation",
-    "Before -90 (x,y)\nAfter -90 (y,-x)\n\nBefore 90 (x,y)\nAfter 90 (-y,x)",
-    "Before 180 (x,y)\nAfter 180 (-x,-y)",
-    "Before -270 (x,y)\nAfter -270 (-y,x)\n\nBefore 270 (x,y)\nAfter 270 (y,-x)",
-    "Before y+1 (x,y)\nAfter y+1 (x,y+1)\n\nBefore y-1 (x,y)\nAfter y-1 (x,y-1)",
-    "Before Flip X (x,y)\nAfter Flip X (x,-y)\n\nBefore Flip Y (x,y)\nAfter Flip Y (-x,y)",
-    "Before x+1 (x,y)\nAfter x+1 (x+1,y)\n\nBefore x-1 (x,y)\nAfter x-1 (x-1,y)"
+letters = [
+    "X and Y text box", "Submit", "Lines colors", "Clear lines",
+    "-90° & 90° Rotate", "180° Rotate", "270° & -270° Rotate",
+    "Displace on Y", "Mirroring", "Displace on X"
 ]
 
 tutorial_boundaries = [
@@ -52,6 +40,18 @@ tutorial_boundaries = [
     (5, 302, 126, 346),
     (129, 302, 275, 346),
     (277, 302, 399, 346)
+]
+explaining = [
+    "Draws a line\nbased on the\ngiven (x,y) cords.",
+    "No Explanation",
+    "No Explanation",
+    "No Explanation",
+    "Before -90 (x,y)\nAfter -90 (y,-x)\n\nBefore 90 (x,y)\nAfter 90 (-y,x)",
+    "Before 180 (x,y)\nAfter 180 (-x,-y)",
+    "Before -270 (x,y)\nAfter -270 (-y,x)\n\nBefore 270 (x,y)\nAfter 270 (y,-x)",
+    "Before y+1 (x,y)\nAfter y+1 (x,y+1)\n\nBefore y-1 (x,y)\nAfter y-1 (x,y-1)",
+    "Before Flip X (x,y)\nAfter Flip X (x,-y)\n\nBefore Flip Y (x,y)\nAfter Flip Y (-x,y)",
+    "Before x+1 (x,y)\nAfter x+1 (x+1,y)\n\nBefore x-1 (x,y)\nAfter x-1 (x-1,y)"
 ]
 
 current_index = 0
@@ -100,18 +100,20 @@ def undo():
         restore_state(undo_stack.pop())
 
 
-def redo():
-    if redo_stack:
-        undo_stack.append(capture_state())
-        restore_state(redo_stack.pop())
-
-
 def get_selected_color():
     for i, button in enumerate(toggle_buttons):
         if button["relief"] == tk.SUNKEN:
             return i
 
     return -1
+
+
+
+
+def redo():
+    if redo_stack:
+        undo_stack.append(capture_state())
+        restore_state(redo_stack.pop())
 
 
 def add_segments(segments):
