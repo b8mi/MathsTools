@@ -1,240 +1,325 @@
 import numpy as np
 
 OPERATIONS = {
-    "1": "add",
-    "2": "subtract",
-    "3": "multiply",
-    "4": "scalar",
-    "5": "determinant",
-    "7": "transpose",
+    "9": "rref",
     "8": "inverse",
-    "9": "rref"
+    "7": "transpose",
+    "5": "determinant",
+    "4": "scalar",
+    "3": "multiply",
+    "2": "subtract",
+    "1": "add"
 }
 
 
-def read_positive_int(prompt):
-    while True:
-        try:
-            value = int(input(prompt).strip())
-            if value > 0:
-                return value
-        except ValueError:
-            pass
-        print("Enter a whole number greater than 0.")
+def require_square(a):
+    if a.shape[1] != a.shape[0]:
+        raise ValueError("The matrix must be square.")
+
+
+def require_matching(a, b):
+    if b is None or b.shape != a.shape:
+        raise ValueError("Matrices must have matching dimensions.")
+
+
+def print_matrix(value):
+    if not isinstance(value, np.ndarray):
+        print(f"{value:.6g}")
+        return
+
+    print(np.array2string(
+        value,
+        suppress_small=True,
+        precision=4
+    ))
 
 
 def read_float(prompt):
     while True:
         try:
-            value = float(input(prompt).strip())
-            if np.isfinite(value):
-                return value
+            number = float(input(prompt).strip())
+
+            if np.isfinite(number):
+                return number
+
         except ValueError:
             pass
+
         print("Enter a finite number.")
 
 
+def read_positive_int(prompt):
+    while True:
+        try:
+            number = int(input(prompt).strip())
+
+            if 0 < number:
+                return number
+
+        except ValueError:
+            pass
+
+        print("Enter a whole number greater than 0.")
+
+
 def parse_row(raw, cols):
-    row = [float(x) for x in raw.split()]
-    if len(row) != cols or not all(np.isfinite(row)):
+    numbers = list(map(float, raw.split()))
+
+    if cols != len(numbers) or not np.all(np.isfinite(numbers)):
         raise ValueError(f"Enter exactly {cols} valid numbers.")
-    return row
+
+    return numbers
+
+
+def row_reduce(matrix, tolerance=1e-10):
+    pivots = []
+    pivot = 0
+
+    result = np.array(matrix, copy=True, dtype=float)
+    row_count, col_count = result.shape
+
+    scale = np.max(np.abs(result)) if result.size else 0
+
+    if scale == 0:
+        return result, pivots
+
+    result /= scale
+
+    for column in range(col_count):
+        if row_count == pivot:
+            break
+
+        candidate = np.argmax(
+            np.abs(result[pivot:, column])
+        ) + pivot
+
+        if tolerance >= abs(result[candidate, column]):
+            continue
+
+        result[[candidate, pivot]] = result[[pivot, candidate]]
+
+        result[pivot] /= result[pivot, column]
+
+        for index in range(row_count):
+            if pivot == index:
+                continue
+
+            factor = result[index, column]
+
+            result[index] -= result[pivot] * factor
+            result[index, column] = 0.0
+
+        pivots.append(column)
+        pivot += 1
+
+    result[tolerance >= np.abs(result)] = 0.0
+
+    return result, pivots
 
 
 def input_matrix(name):
-    rows = read_positive_int(f"Enter the rows in matrix {name}: ")
-    cols = read_positive_int(f"Enter the columns in matrix {name}: ")
     values = []
 
-    for i in range(rows):
+    rows = read_positive_int(
+        f"Enter the rows in matrix {name}: "
+    )
+
+    cols = read_positive_int(
+        f"Enter the columns in matrix {name}: "
+    )
+
+    for index in range(1, rows + 1):
         while True:
-            raw = input(f"{name}, row {i + 1} ({cols} numbers): ")
             try:
-                values.append(parse_row(raw, cols))
-                break
+                raw = input(
+                    f"{name}, row {index} ({cols} numbers): "
+                )
+
+                row = parse_row(raw, cols)
+
             except ValueError:
                 print(f"Enter exactly {cols} valid numbers.")
+                continue
+
+            values.append(row)
+            break
 
     return np.array(values, dtype=float)
 
 
-def require_matching(a, b):
-    if b is None or a.shape != b.shape:
-        raise ValueError("Matrices must have matching dimensions.")
-
-
-def require_square(a):
-    if a.shape[0] != a.shape[1]:
-        raise ValueError("The matrix must be square.")
-
-
-def row_reduce(matrix, tolerance=1e-10):
-    result = np.array(matrix, dtype=float, copy=True)
-    rows, cols = result.shape
-    pivot_row = 0
-    pivot_columns = []
-    scale = np.max(np.abs(result)) if result.size else 0
-
-    if not scale:
-        return result, pivot_columns
-
-    result /= scale
-
-    for col in range(cols):
-        if pivot_row == rows:
-            break
-
-        candidate = pivot_row + np.argmax(np.abs(result[pivot_row:, col]))
-
-        if abs(result[candidate, col]) <= tolerance:
-            continue
-
-        result[[pivot_row, candidate]] = result[[candidate, pivot_row]]
-        result[pivot_row] /= result[pivot_row, col]
-
-        for row in range(rows):
-            if row != pivot_row:
-                factor = result[row, col]
-                result[row] -= factor * result[pivot_row]
-                result[row, col] = 0.0
-
-        pivot_columns.append(col)
-        pivot_row += 1
-
-    result[np.abs(result) <= tolerance] = 0.0
-    return result, pivot_columns
-
-
 def calculate(operation, a, b=None, scalar=None):
-    if operation in ("add", "subtract"):
-        require_matching(a, b)
-        return a + b if operation == "add" else a - b
-
-    if operation == "multiply":
-        if b is None or a.shape[1] != b.shape[0]:
-            raise ValueError("Columns of A must equal rows of B.")
-        return a @ b
-
-    if operation == "scalar":
-        return a * scalar
-
-    if operation in ("determinant", "inverse"):
-        require_square(a)
-
-        if operation == "determinant":
-            return float(np.linalg.det(a))
-
-        try:
-            return np.linalg.inv(a)
-        except np.linalg.LinAlgError as exc:
-            raise ValueError("The matrix is singular and has no inverse.") from exc
-
     if operation == "transpose":
         return a.T
 
     if operation == "rref":
-        return row_reduce(a)[0]
+        result, _ = row_reduce(a)
+        return result
+
+    if operation == "scalar":
+        return scalar * a
+
+    if operation == "multiply":
+        if b is None or b.shape[0] != a.shape[1]:
+            raise ValueError("Columns of A must equal rows of B.")
+
+        return a @ b
+
+    if operation in ("inverse", "determinant"):
+        require_square(a)
+
+        if operation == "inverse":
+            try:
+                return np.linalg.inv(a)
+
+            except np.linalg.LinAlgError as error:
+                raise ValueError(
+                    "The matrix is singular and has no inverse."
+                ) from error
+
+        return float(np.linalg.det(a))
+
+    if operation in ("subtract", "add"):
+        require_matching(a, b)
+
+        if operation == "subtract":
+            return a - b
+
+        return b + a
 
     raise ValueError("Unknown operation.")
-
-
-def print_matrix(value):
-    if isinstance(value, np.ndarray):
-        print(np.array2string(value, precision=4, suppress_small=True))
-    else:
-        print(f"{value:.6g}")
 
 
 class MatrixCalculator:
 
     def __init__(self, a, b):
-        self.matrices = {"A": a, "B": b}
-
-    def choose_matrix(self):
-        while True:
-            name = input("Choose A or B: ").strip().upper()
-            if name in self.matrices:
-                return name, self.matrices[name]
-            print("Please enter A or B.")
-
-    def show_matrices(self):
-        for name, matrix in self.matrices.items():
-            rows, cols = matrix.shape
-            print(f"\n{name} ({rows} × {cols}) =")
-            print_matrix(matrix)
+        self.matrices = dict(A=a, B=b)
 
     def show_menu(self):
-        print("\n1 Add  2 Subtract  3 Multiply")
-        print("4 Scalar  5 Determinant  6 Reset matrix")
-        print("7 Transpose  8 Inverse  9 RREF")
-        print("0 Exit")
+        print(
+            "\n1 Add  2 Subtract  3 Multiply\n"
+            "4 Scalar  5 Determinant  6 Reset matrix\n"
+            "7 Transpose  8 Inverse  9 RREF\n"
+            "0 Exit"
+        )
 
-    def reset_matrix(self):
-        name, _ = self.choose_matrix()
-        self.matrices[name] = input_matrix(name)
-        print(f"Matrix {name} updated.")
+    def show_matrices(self):
+        for name in self.matrices:
+            matrix = self.matrices[name]
+            rows, cols = matrix.shape
 
-    def multiply(self):
-        while True:
-            order = input("Multiply A*B or B*A? [1/2]: ").strip()
-            if order in ("1", "2"):
-                break
-            print("Choose 1 or 2.")
-
-        first, second = ("A", "B") if order == "1" else ("B", "A")
-        return calculate("multiply", self.matrices[first], self.matrices[second])
-
-    def perform_operation(self, choice):
-        operation = OPERATIONS[choice]
-
-        if operation in ("add", "subtract"):
-            return calculate(operation, self.matrices["A"], self.matrices["B"])
-
-        if operation == "multiply":
-            return self.multiply()
-
-        _, chosen = self.choose_matrix()
-
-        if operation == "rref":
-            result, pivots = row_reduce(chosen)
-            pivot_text = ", ".join(str(p + 1) for p in pivots)
-            print(f"\nNumerical rank: {len(pivots)}")
-            print(f"Pivot columns: {pivot_text or 'None'}")
-            return result
-
-        scalar = read_float("Scalar: ") if operation == "scalar" else None
-        return calculate(operation, chosen, scalar=scalar)
+            print(f"\n{name} ({rows} × {cols}) =")
+            print_matrix(matrix)
 
     def store_result(self, result):
         if not isinstance(result, np.ndarray):
             return
 
-        if not np.all(np.isfinite(result)):
+        if not np.isfinite(result).all():
             print("Result contains non-finite values and cannot be stored.")
             return
 
         while True:
-            name = input("Save result to A or B? [Enter to skip]: ").strip().upper()
+            name = input(
+                "Save result to A or B? [Enter to skip]: "
+            ).strip().upper()
 
-            if not name:
-                return
+            if name == "":
+                break
 
-            if name in self.matrices:
-                self.matrices[name] = result.copy()
-                print(f"Result saved to matrix {name}.")
-                return
+            if name not in self.matrices:
+                print("Enter A, B, or press Enter to skip.")
+                continue
 
-            print("Enter A, B, or press Enter to skip.")
+            self.matrices[name] = result.copy()
+            print(f"Result saved to matrix {name}.")
+            break
+
+    def choose_matrix(self):
+        while True:
+            name = input("Choose A or B: ").strip().upper()
+
+            if name not in self.matrices:
+                print("Please enter A or B.")
+                continue
+
+            return name, self.matrices[name]
+
+    def multiply(self):
+        while True:
+            order = input(
+                "Multiply A*B or B*A? [1/2]: "
+            ).strip()
+
+            if order == "1":
+                first, second = "A", "B"
+                break
+
+            if order == "2":
+                second, first = "A", "B"
+                break
+
+            print("Choose 1 or 2.")
+
+        return calculate(
+            "multiply",
+            self.matrices[first],
+            self.matrices[second]
+        )
+
+    def reset_matrix(self):
+        name, _ = self.choose_matrix()
+
+        updated = input_matrix(name)
+        self.matrices[name] = updated
+
+        print(f"Matrix {name} updated.")
+
+    def perform_operation(self, choice):
+        operation = OPERATIONS[choice]
+
+        if operation == "multiply":
+            return self.multiply()
+
+        if operation in ("subtract", "add"):
+            b = self.matrices["B"]
+            a = self.matrices["A"]
+
+            return calculate(operation, a, b)
+
+        _, selected = self.choose_matrix()
+
+        if operation == "rref":
+            result, pivots = row_reduce(selected)
+
+            rank = len(pivots)
+            columns = ", ".join(str(1 + p) for p in pivots)
+
+            print(f"\nNumerical rank: {rank}")
+            print(f"Pivot columns: {columns or 'None'}")
+
+            return result
+
+        scalar = None
+
+        if operation == "scalar":
+            scalar = read_float("Scalar: ")
+
+        return calculate(
+            operation,
+            selected,
+            scalar=scalar
+        )
 
     def run(self):
         while True:
             self.show_matrices()
             self.show_menu()
+
             choice = input("Choice: ").strip()
 
             if choice == "0":
                 print("Goodbye!")
-                break
+                return
 
             if choice == "6":
                 self.reset_matrix()
@@ -246,30 +331,35 @@ class MatrixCalculator:
 
             try:
                 result = self.perform_operation(choice)
+
                 print("\nResult:")
                 print_matrix(result)
 
-                if isinstance(result, np.ndarray):
-                    self.store_result(result)
-                else:
+                if not isinstance(result, np.ndarray):
                     input("\nPress Enter to continue...")
+                else:
+                    self.store_result(result)
 
-            except (ValueError, np.linalg.LinAlgError) as exc:
-                print(f"Error: {exc}")
+            except (np.linalg.LinAlgError, ValueError) as error:
+                print(f"Error: {error}")
                 input("\nPress Enter to continue...")
 
 
 def main():
-    print("\nMATRIX CALCULATOR")
-    print("Enter both matrices. Either one can be changed later.")
-    a = input_matrix("A")
-    b = input_matrix("B")
-    calculator = MatrixCalculator(a, b)
-    calculator.run()
+    print(
+        "\nMATRIX CALCULATOR\n"
+        "Enter both matrices. Either one can be changed later."
+    )
+
+    first = input_matrix("A")
+    second = input_matrix("B")
+
+    MatrixCalculator(first, second).run()
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (KeyboardInterrupt, EOFError):
+
+    except (EOFError, KeyboardInterrupt):
         print("\nExited.")
