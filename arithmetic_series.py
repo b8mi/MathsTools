@@ -1,20 +1,15 @@
 
-from fractions import Fraction
 from decimal import Decimal, localcontext
-
-
-def validate_range(start, stop):
-    if start > stop:
-        raise ValueError("Start must be less than or equal to stop.")
-
+from fractions import Fraction
 
 def term_count(start, stop):
     validate_range(start, stop)
     return stop - start + 1
 
+def validate_range(start, stop):
+    if start > stop:
+        raise ValueError("Start must be less than or equal to stop.")
 
-def linear_term(index, slope=4, intercept=2):
-    return slope * index + intercept
 
 
 def sum_linear_terms(start, stop, slope=4, intercept=2):
@@ -39,6 +34,9 @@ def sequence_variance(start, stop, slope=4):
 
     return Fraction(slope ** 2 * (count ** 2 - 1), 12)
 
+def linear_term(index, slope=4, intercept=2):
+    return slope * index + intercept
+
 
 def sequence_standard_deviation(start, stop, slope=4):
     variance = sequence_variance(start, stop, slope)
@@ -47,25 +45,6 @@ def sequence_standard_deviation(start, stop, slope=4):
         context.prec = 16
         value = Decimal(variance.numerator) / Decimal(variance.denominator)
         return value.sqrt()
-
-
-def find_term_indices(value, start, stop, slope=4, intercept=2):
-    validate_range(start, stop)
-
-    if slope == 0:
-        return (start, stop) if value == intercept else None
-
-    index = Fraction(value - intercept, slope)
-
-    if index.denominator != 1:
-        return None
-
-    index = int(index)
-
-    if start <= index <= stop:
-        return index, index
-
-    return None
 
 
 def format_term_location(location):
@@ -89,6 +68,25 @@ def ask_int(prompt, default):
 
         except ValueError:
             print("Please enter a whole number.")
+def find_term_indices(value, start, stop, slope=4, intercept=2):
+    validate_range(start, stop)
+
+    if slope == 0:
+        return (start, stop) if value == intercept else None
+
+    index = Fraction(value - intercept, slope)
+
+    if index.denominator != 1:
+        return None
+
+    index = int(index)
+
+    if start <= index <= stop:
+        return index, index
+
+    return None
+
+
 
 
 def ask_parameters():
