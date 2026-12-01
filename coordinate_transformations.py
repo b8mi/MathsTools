@@ -1,8 +1,7 @@
-
-import tkinter as tk
 import math
-from tkinter import messagebox, simpledialog
+import tkinter as tk
 from copy import deepcopy
+from tkinter import messagebox, simpledialog
 
 MAKER = "Made by:"
 NAME = "Azam Albagami"
@@ -69,6 +68,12 @@ def capture_state():
     return deepcopy(lines), selected_colors.copy()
 
 
+def update_history_buttons():
+    if "undo_button" in globals():
+        undo_button.config(state=tk.NORMAL if undo_stack else tk.DISABLED)
+        redo_button.config(state=tk.NORMAL if redo_stack else tk.DISABLED)
+
+
 def restore_state(state):
     global lines, selected_colors
 
@@ -76,12 +81,6 @@ def restore_state(state):
 
     draw_lines()
     update_history_buttons()
-
-
-def update_history_buttons():
-    if "undo_button" in globals():
-        undo_button.config(state=tk.NORMAL if undo_stack else tk.DISABLED)
-        redo_button.config(state=tk.NORMAL if redo_stack else tk.DISABLED)
 
 
 def remember_state():
@@ -100,6 +99,12 @@ def undo():
         restore_state(undo_stack.pop())
 
 
+def redo():
+    if redo_stack:
+        undo_stack.append(capture_state())
+        restore_state(redo_stack.pop())
+
+
 def get_selected_color():
     for i, button in enumerate(toggle_buttons):
         if button["relief"] == tk.SUNKEN:
@@ -108,12 +113,20 @@ def get_selected_color():
     return -1
 
 
+def toggle_button(index):
+    for i, button in enumerate(toggle_buttons):
+        button.config(relief=tk.SUNKEN if i == index else tk.RAISED)
 
 
-def redo():
-    if redo_stack:
-        undo_stack.append(capture_state())
-        restore_state(redo_stack.pop())
+def read_coordinates():
+    entries = (xrangle_x, xrangle_y, xrangle_x2, xrangle_y2)
+    values = [entry.get().strip() for entry in entries]
+    coordinates = [float(value) if value else 0.0 for value in values]
+
+    if not all(math.isfinite(n) for n in coordinates):
+        raise ValueError("Coordinates must be finite numbers.")
+
+    return coordinates
 
 
 def add_segments(segments):
@@ -123,6 +136,39 @@ def add_segments(segments):
     selected_colors.extend([get_selected_color()] * len(segments))
 
     draw_lines()
+
+
+def submit():
+    try:
+        x1, y1, x2, y2 = read_coordinates()
+
+    except ValueError as exc:
+        messagebox.showerror("Invalid coordinates", str(exc))
+        return
+
+    add_segments([[(x1, y1), (x2, y2)]])
+
+
+def clear_lines():
+    if not lines:
+        return
+
+    remember_state()
+
+    lines.clear()
+    selected_colors.clear()
+
+    draw_lines()
+
+
+def polygon_to_segments(points):
+    return [[points[i], points[(i + 1) % len(points)]] for i in range(len(points))]
+
+
+def draw_square():
+    points = [(1.0, 1.0), (1.0, 5.0), (5.0, 5.0), (5.0, 1.0)]
+
+    add_segments(polygon_to_segments(points))
 
 
 def transform_points(operation):
@@ -151,63 +197,19 @@ def transform_points(operation):
 
 def rotation_function(degree):
     degree %= 360
+    right_angles = {
+        0: lambda x, y: (x, y),
+        90: lambda x, y: (-y, x),
+        180: lambda x, y: (-x, -y),
+        270: lambda x, y: (y, -x)
+    }
 
-    if degree == 0:
-        return lambda x, y: (x, y)
-
-    if degree == 90:
-        return lambda x, y: (-y, x)
-
-    if degree == 180:
-        return lambda x, y: (-x, -y)
-
-    if degree == 270:
-        return lambda x, y: (y, -x)
+    if degree in right_angles:
+        return right_angles[degree]
 
     angle = math.radians(degree)
-
-    cos_a = math.cos(angle)
-    sin_a = math.sin(angle)
-
+    cos_a, sin_a = math.cos(angle), math.sin(angle)
     return lambda x, y: (x * cos_a - y * sin_a, x * sin_a + y * cos_a)
-
-
-def custom_rotation():
-    degree = simpledialog.askfloat("Custom rotation", "Enter angle in degrees:", parent=root)
-
-    if degree is None:
-        return
-
-    if not math.isfinite(degree):
-        messagebox.showerror("Invalid angle", "Enter a finite angle.")
-        return
-
-    rotate_lines(degree)
-
-
-def read_coordinates():
-    entries = [xrangle_x, xrangle_y, xrangle_x2, xrangle_y2]
-    coordinates = []
-
-    for entry in entries:
-        value = entry.get().strip()
-        coordinates.append(float(value) if value else 0.0)
-
-    if not all(math.isfinite(n) for n in coordinates):
-        raise ValueError("Coordinates must be finite numbers.")
-
-    return coordinates
-
-
-def submit():
-    try:
-        x1, y1, x2, y2 = read_coordinates()
-
-    except ValueError as exc:
-        messagebox.showerror("Invalid coordinates", str(exc))
-        return
-
-    add_segments([[(x1, y1), (x2, y2)]])
 
 
 def rotate_lines(degree):
@@ -216,65 +218,6 @@ def rotate_lines(degree):
 
 def displace_lines(dx, dy):
     transform_points(lambda x, y: (x + dx, y + dy))
-
-
-def world_to_canvas(point):
-    x, y = point
-
-    center_x = square_x + square_size / 2
-    center_y = square_y + square_size / 2
-
-    return center_x + x * cell_size, center_y - y * cell_size
-
-
-def canvas_to_world(point):
-    x, y = point
-
-    center_x = square_x + square_size / 2
-    center_y = square_y + square_size / 2
-
-    return (x - center_x) / cell_size, (center_y - y) / cell_size
-
-
-def resolve_line_color(index):
-    if index >= len(selected_colors):
-        return "black"
-
-    color_index = selected_colors[index]
-
-    return line_colors[color_index] if color_index != -1 else "black"
-
-
-def draw_lines():
-    canvas.delete("line")
-
-    for i, segment in enumerate(lines):
-        color = resolve_line_color(i)
-
-        start = world_to_canvas(segment[0])
-        end = world_to_canvas(segment[1])
-
-        if not all(math.isfinite(n) for n in (*start, *end)):
-            continue
-
-        canvas.create_line(*start, *end, fill=color, width=1.5, tags="line")
-
-
-def toggle_button(index):
-    for i, button in enumerate(toggle_buttons):
-        button.config(relief=tk.SUNKEN if i == index else tk.RAISED)
-
-
-def clear_lines():
-    if not lines:
-        return
-
-    remember_state()
-
-    lines.clear()
-    selected_colors.clear()
-
-    draw_lines()
 
 
 def mirror_lines_ony():
@@ -301,14 +244,14 @@ def x_plus_one():
     displace_lines(1, 0)
 
 
-def polygon_to_segments(points):
-    return [[points[i], points[(i + 1) % len(points)]] for i in range(len(points))]
+def scale_lines(scale_x, scale_y, pivot=(0.0, 0.0)):
+    if not all(math.isfinite(value) for value in (scale_x, scale_y, *pivot)):
+        messagebox.showerror("Invalid scale", "Enter finite scale factors and pivot coordinates.")
+        return
 
+    px, py = pivot
 
-def draw_square():
-    points = [(1.0, 1.0), (1.0, 5.0), (5.0, 5.0), (5.0, 1.0)]
-
-    add_segments(polygon_to_segments(points))
+    transform_points(lambda x, y: (px + (x - px) * scale_x, py + (y - py) * scale_y))
 
 
 def drawing_bounds():
@@ -333,14 +276,51 @@ def drawing_center():
     return left / 2 + right / 2, bottom / 2 + top / 2
 
 
-def scale_lines(scale_x, scale_y, pivot=(0.0, 0.0)):
-    if not all(math.isfinite(value) for value in (scale_x, scale_y, *pivot)):
-        messagebox.showerror("Invalid scale", "Enter finite scale factors and pivot coordinates.")
+def segment_length(segment):
+    return math.dist(segment[0], segment[1])
+
+
+def analyze_geometry():
+    bounds = drawing_bounds()
+
+    if bounds is None:
+        return None
+
+    left, bottom, right, top = bounds
+
+    lengths = [segment_length(segment) for segment in lines]
+
+    center_x, center_y = drawing_center()
+    total_length = sum(lengths)
+
+    return {
+        "Line segments": len(lines),
+        "Unique endpoints": len({tuple(point) for segment in lines for point in segment}),
+        "Total line length": f"{total_length:.4g}",
+        "Average line length": f"{total_length / len(lengths):.4g}",
+        "Shortest line": f"{min(lengths):.4g}",
+        "Longest line": f"{max(lengths):.4g}",
+        "Minimum X": f"{left:.4g}",
+        "Maximum X": f"{right:.4g}",
+        "Minimum Y": f"{bottom:.4g}",
+        "Maximum Y": f"{top:.4g}",
+        "Drawing width": f"{right - left:.4g}",
+        "Drawing height": f"{top - bottom:.4g}",
+        "Bounding-box center": f"({center_x:.4g}, {center_y:.4g})"
+    }
+
+
+def custom_rotation():
+    degree = simpledialog.askfloat("Custom rotation", "Enter angle in degrees:", parent=root)
+
+    if degree is None:
         return
 
-    px, py = pivot
+    if not math.isfinite(degree):
+        messagebox.showerror("Invalid angle", "Enter a finite angle.")
+        return
 
-    transform_points(lambda x, y: (px + (x - px) * scale_x, py + (y - py) * scale_y))
+    rotate_lines(degree)
 
 
 def custom_scaling():
@@ -390,39 +370,6 @@ def custom_displacement():
     displace_lines(dx, dy)
 
 
-def segment_length(segment):
-    return math.dist(segment[0], segment[1])
-
-
-def analyze_geometry():
-    bounds = drawing_bounds()
-
-    if bounds is None:
-        return None
-
-    left, bottom, right, top = bounds
-
-    lengths = [segment_length(segment) for segment in lines]
-
-    center_x, center_y = drawing_center()
-
-    return {
-        "Line segments": len(lines),
-        "Unique endpoints": len({tuple(point) for segment in lines for point in segment}),
-        "Total line length": f"{sum(lengths):.4g}",
-        "Average line length": f"{sum(lengths) / len(lengths):.4g}",
-        "Shortest line": f"{min(lengths):.4g}",
-        "Longest line": f"{max(lengths):.4g}",
-        "Minimum X": f"{left:.4g}",
-        "Maximum X": f"{right:.4g}",
-        "Minimum Y": f"{bottom:.4g}",
-        "Maximum Y": f"{top:.4g}",
-        "Drawing width": f"{right - left:.4g}",
-        "Drawing height": f"{top - bottom:.4g}",
-        "Bounding-box center": f"({center_x:.4g}, {center_y:.4g})"
-    }
-
-
 def show_geometry():
     analysis = analyze_geometry()
 
@@ -433,6 +380,50 @@ def show_geometry():
     details = "\n".join(f"{label}: {value}" for label, value in analysis.items())
 
     messagebox.showinfo("Geometry analysis", details, parent=root)
+
+
+def grid_center():
+    return square_x + square_size / 2, square_y + square_size / 2
+
+
+def world_to_canvas(point):
+    x, y = point
+
+    center_x, center_y = grid_center()
+
+    return center_x + x * cell_size, center_y - y * cell_size
+
+
+def canvas_to_world(point):
+    x, y = point
+
+    center_x, center_y = grid_center()
+
+    return (x - center_x) / cell_size, (center_y - y) / cell_size
+
+
+def resolve_line_color(index):
+    if index >= len(selected_colors):
+        return "black"
+
+    color_index = selected_colors[index]
+
+    return line_colors[color_index] if color_index != -1 else "black"
+
+
+def draw_lines():
+    canvas.delete("line")
+
+    for i, segment in enumerate(lines):
+        color = resolve_line_color(i)
+
+        start = world_to_canvas(segment[0])
+        end = world_to_canvas(segment[1])
+
+        if not all(math.isfinite(n) for n in (*start, *end)):
+            continue
+
+        canvas.create_line(*start, *end, fill=color, width=1.5, tags="line")
 
 
 def highlight_tutorial_control():
@@ -457,26 +448,6 @@ def display_elements(canvas_tutorial):
     canvas_tutorial.create_text(300, 160, text=explaining[current_index], font=("Arial", 14), width=185, tags="elements")
 
 
-def next_element():
-    global current_index
-
-    if current_index < len(letters) - 1:
-        current_index += 1
-
-        display_elements(canvas_tutorial)
-        update_tutorial_buttons()
-
-
-def previous_element():
-    global current_index
-
-    if current_index > 0:
-        current_index -= 1
-
-        display_elements(canvas_tutorial)
-        update_tutorial_buttons()
-
-
 def update_tutorial_buttons():
     if current_index == 0:
         back_button.place_forget()
@@ -489,6 +460,24 @@ def update_tutorial_buttons():
 
     else:
         next_button.place(x=283, y=243)
+
+
+def move_tutorial(offset):
+    global current_index
+
+    target = current_index + offset
+    if 0 <= target < len(letters):
+        current_index = target
+        display_elements(canvas_tutorial)
+        update_tutorial_buttons()
+
+
+def next_element():
+    move_tutorial(1)
+
+
+def previous_element():
+    move_tutorial(-1)
 
 
 def build_tutorial_borders():
@@ -521,6 +510,18 @@ def build_tutorial_buttons():
     update_tutorial_buttons()
 
 
+def understood_button_click():
+    global current_index
+
+    canvas.delete("lines0")
+
+    page.destroy()
+
+    root.geometry(f"{width}x{height}+{og_x}+{og_y}")
+
+    current_index = 0
+
+
 def open_tutorial():
     global page, canvas_tutorial, current_index
 
@@ -545,18 +546,6 @@ def open_tutorial():
     build_tutorial_borders()
     display_elements(canvas_tutorial)
     build_tutorial_buttons()
-
-
-def understood_button_click():
-    global current_index
-
-    canvas.delete("lines0")
-
-    page.destroy()
-
-    root.geometry(f"{width}x{height}+{og_x}+{og_y}")
-
-    current_index = 0
 
 
 def create_window():
